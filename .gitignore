@@ -1,0 +1,23 @@
+# Terraform
+.terraform/
+terraform.tfstate
+terraform.tfstate.*
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Vars (sensíveis)
+*.tfvars
+*.auto.tfvars
+*.tfvars.json
+
+# Mantenha o lockfile versionado!
+!.terraform.lock.hcl
+
+# SO / Editores
+.DS_Store
+.idea/
+.vscode/
+*.swp

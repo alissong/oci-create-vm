@@ -1,0 +1,15 @@
+compartment_ocid   = "ocid1.tenancy.oc1..aaaaaaaaaukk6mk3kbe6onlewvb2t7q65mf325niac7shbhi66mdwsuufloq"
+ssh_public_key     = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI... seu@email"
+
+# Opcional: se NÃO usar ~/.oci/config, preencha abaixo e ajuste provider.tf
+# tenancy_ocid       = "ocid1.tenancy.oc1..xxxxx"
+# user_ocid          = "ocid1.user.oc1..xxxxx"
+# fingerprint        = "aa:bb:cc:dd:..."
+# private_key_path   = "/caminho/para/id_rsa.pem"
+
+region              = "sa-saopaulo-1"
+instance_count      = 1
+boot_volume_size_gb = 50
+display_name_prefix = "freevm"
+assign_public_ip    = true
+ssh_source_cidr     = "0.0.0.0/0" # restrinja ao seu IP se possível
