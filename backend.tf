@@ -2,7 +2,7 @@ terraform {
   backend "s3" {
     bucket                      = "vms-states"
     key                         = "terraform.tfstate"
-    region                      = "gqcc38z6foo"
+    region                      = "sa-saopaulo-1"
     endpoint                    = "https://grjch3fb6wwr.compat.objectstorage.sa-saopaulo-1.oraclecloud.com"
     skip_region_validation      = true
     skip_credentials_validation = true
