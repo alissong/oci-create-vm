@@ -1,0 +1,90 @@
+name: '2 - FoundryVTT Setup'
+
+on:
+  workflow_dispatch:
+    inputs:
+      foundry_url:
+        description: 'URL de download temporária do Foundry VTT (versão Linux)'
+        required: true
+
+jobs:
+  setup-vms:
+    name: 'Setup FoundryVTT on VMs'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download Terraform Outputs Artifact
+        uses: dawidd6/action-download-artifact@v2
+        with:
+          workflow: terraform-deploy.yml # Nome do workflow anterior
+          name: terraform-outputs # Nome do artefato
+          path: . # Baixa para a raiz do diretório de trabalho
+          # Garante que estamos pegando o artefato da execução mais recente na branch main
+          branch: main
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install dependencies (jq) and set IPs for Matrix
+        id: set-matrix
+        run: |
+          sudo apt-get install -y jq
+          # Lê o arquivo JSON e cria uma string formatada para o matrix
+          VM_IPS=$(jq -c '[.public_ip_vm01.value, .public_ip_vm02.value]' outputs.json)
+          echo "vm_ips=${VM_IPS}" >> $GITHUB_OUTPUT
+
+    # O segundo job usa os IPs lidos do artefato para a matrix
+  run-setup-on-each-vm:
+    name: 'Run setup on VM'
+    needs: setup-vms # Depende do job anterior que baixa e lê o artefato
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        # Pega a lista de IPs do output do job anterior
+        vm_ip: ${{ fromJson(needs.setup-vms.outputs.vm_ips) }}
+
+    steps:
+      - name: Install SSH Key
+        uses: shimataro/ssh-key-action@v2
+        with:
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          name: id_rsa
+          known_hosts: 'just-a-placeholder-so-we-can-disable-strict-host-key-checking'
+
+      - name: Wait for SSH to be available
+        run: |
+          for i in {1..30}; do
+            if ssh -o StrictHostKeyChecking=no -o ConnectTimeout=5 ubuntu@${{ matrix.vm_ip }} 'echo "SSH is ready"'; then
+              echo "VM ${{ matrix.vm_ip }} is ready for SSH."
+              exit 0
+            fi
+            echo "Waiting for SSH on ${{ matrix.vm_ip }}..."
+            sleep 10
+          done
+          echo "Timed out waiting for SSH on ${{ matrix.vm_ip }}."
+          exit 1
+
+      - name: Run Setup Script on VM
+        run: |
+          SSH_CMD="ssh -o StrictHostKeyChecking=no ubuntu@${{ matrix.vm_ip }}"
+          
+          # [cite_start]1. Baixa o Jarbas na VM [cite: 12]
+          $SSH_CMD "curl -H 'Cache-Control: no-cache' -o jarbas https://raw.githubusercontent.com/brunocalado/mestre-digital/master/Scripts/oraclecloud/jarbas.sh?$(date +%s) && chmod +x jarbas"
+
+          # 2. Baixa o FoundryVTT usando a URL fornecida na execução
+          $SSH_CMD "curl -L -o foundry.zip '${{ github.event.inputs.foundry_url }}'"
+
+          # [cite_start]3. Executa a instalação não-interativa do Jarbas [cite: 66]
+          $SSH_CMD "./jarbas admin instalarzip"
+
+          # [cite_start]4. Instala Node.js e PM2 [cite: 39, 49]
+          $SSH_CMD "curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -"
+          $SSH_CMD "sudo apt-get install -y nodejs"
+          $SSH_CMD "sudo npm install pm2 -g"
+
+          # [cite_start]5. Configura o Foundry para iniciar com o sistema [cite: 49]
+          $SSH_CMD "pm2 startup | tail -n 1 | sudo bash"
+          $SSH_CMD "pm2 save"
+
+          # [cite_start]6. Liga o FoundryVTT [cite: 14]
+          $SSH_CMD "./jarbas ligar"
+
+          echo "Setup completed on VM ${{ matrix.vm_ip }}"
