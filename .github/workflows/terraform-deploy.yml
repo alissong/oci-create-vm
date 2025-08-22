@@ -49,9 +49,9 @@ jobs:
           TF_VAR_ssh_public_key_path: "oci_key.pub"
 
       - name: Save Clean Outputs to JSON file
-          run: |
-            sudo apt-get install -y jq
-            terraform output -json | jq . > outputs.json
+        run: |
+          sudo apt-get install -y jq
+          terraform output -json | jq . > outputs.json
 
       - name: Upload Outputs as Artifact
         uses: actions/upload-artifact@v4
