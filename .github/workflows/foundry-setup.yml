@@ -19,6 +19,9 @@ jobs:
     name: 'Setup FoundryVTT on VMs'
     runs-on: ubuntu-latest
 
+    permissions:
+        actions: read
+
     steps:
       - name: Download Terraform Outputs Artifact
         uses: dawidd6/action-download-artifact@v3
