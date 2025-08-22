@@ -62,7 +62,7 @@ resource "oci_core_instance" "vm02" {
   create_vnic_details {
     subnet_id        = oci_core_subnet.subnet_public.id
     assign_public_ip = true
-    hostname_label   = "afvm01"
+    hostname_label   = "afvm02"
   }
 
   metadata = {
