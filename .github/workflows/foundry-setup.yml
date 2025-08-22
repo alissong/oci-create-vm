@@ -1,8 +1,15 @@
-name: '2 - FoundryVTT Setup'
+name: '2 - FoundryVTT Setup (Individual VM)'
 
 on:
   workflow_dispatch:
     inputs:
+      vm_choice:
+        description: 'Em qual VM você quer instalar/atualizar o Foundry?'
+        required: true
+        type: choice
+        options:
+          - vm01
+          - vm02
       foundry_url:
         description: 'URL de download temporária do Foundry VTT (versão Linux)'
         required: true
@@ -14,7 +21,7 @@ jobs:
 
     steps:
       - name: Download Terraform Outputs Artifact
-        uses: dawidd6/action-download-artifact@v2
+        uses: dawidd6/action-download-artifact@v3
         with:
           workflow: terraform-deploy.yml # Nome do workflow anterior
           name: terraform-outputs # Nome do artefato
