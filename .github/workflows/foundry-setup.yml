@@ -33,7 +33,7 @@ jobs:
           branch: main
           github_token: ${{ secrets.GITHUB_TOKEN }}
 
-     - name: Display content of outputs.json for debugging
+      - name: Display content of outputs.json for debugging
         run: |
           echo "--- Content of outputs.json ---"
           cat outputs.json
