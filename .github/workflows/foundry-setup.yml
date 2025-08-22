@@ -43,9 +43,24 @@ jobs:
         id: set-matrix
         run: |
           sudo apt-get install -y jq
-          # Lê o arquivo JSON e cria uma string formatada para o matrix
-          VM_IPS=$(jq -c '[.public_ip_vm01.value, .public_ip_vm02.value]' outputs.json)
-          echo "vm_ips=${VM_IPS}" >> $GITHUB_OUTPUT
+
+        # Encontra a primeira linha que começa com '{' e cria um novo arquivo limpo
+          sed -n '/^{/,$p' outputs.json > outputs_clean.json
+
+          VM_NAME_INPUT="${{ github.event.inputs.vm_choice }}"
+          JSON_KEY="public_ip_${VM_NAME_INPUT}"
+          
+        # Usa o arquivo limpo (outputs_clean.json) para extrair o IP
+          TARGET_IP=$(jq -r ".${JSON_KEY}.value" outputs_clean.json)
+          
+          if [ -z "$TARGET_IP" ] || [ "$TARGET_IP" == "null" ]; then
+            echo "::error::Não foi possível encontrar o IP para a VM '${VM_NAME_INPUT}' no artefato."
+            exit 1
+          fi
+          
+          echo "TARGET_IP=${TARGET_IP}" >> $GITHUB_OUTPUT
+          echo "Configurando a VM '${VM_NAME_INPUT}' no IP: ${TARGET_IP}"
+
 
     # O segundo job usa os IPs lidos do artefato para a matrix
   run-setup-on-each-vm:
