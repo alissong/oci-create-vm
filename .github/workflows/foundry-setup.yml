@@ -44,22 +44,14 @@ jobs:
         run: |
           sudo apt-get install -y jq
 
-          # Limpa o arquivo de saídas, removendo qualquer linha antes do JSON
-          sed -n '/^{/,$p' outputs.json > outputs_clean.json
-
-          # PASSO DE DIAGNÓSTICO ADICIONAL
-          echo "--- Conteúdo do arquivo 'outputs_clean.json' antes da leitura ---"
-          cat outputs_clean.json
-          echo "-------------------------------------------------------------"
-
           VM_NAME_INPUT="${{ github.event.inputs.vm_choice }}"
           JSON_KEY="public_ip_${VM_NAME_INPUT}"
           
-          # Usa o arquivo limpo para extrair o IP
-          TARGET_IP=$(jq -r ".${JSON_KEY}.value" outputs_clean.json)
+          # Lê diretamente do outputs.json, sem necessidade de limpeza
+          TARGET_IP=$(jq -r ".${JSON_KEY}.value" outputs.json)
           
           if [ -z "$TARGET_IP" ] || [ "$TARGET_IP" == "null" ]; then
-            echo "::error::Não foi possível encontrar o IP para a VM '${VM_NAME_INPUT}' no artefato."
+            echo "::error::Não foi possível encontrar o IP para a VM '${VM_NAME_INPUT}'."
             exit 1
           fi
           
