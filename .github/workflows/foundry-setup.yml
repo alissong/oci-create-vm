@@ -44,13 +44,12 @@ jobs:
         run: |
           sudo apt-get install -y jq
 
-        # Encontra a primeira linha que começa com '{' e cria um novo arquivo limpo
           sed -n '/^{/,$p' outputs.json > outputs_clean.json
 
           VM_NAME_INPUT="${{ github.event.inputs.vm_choice }}"
           JSON_KEY="public_ip_${VM_NAME_INPUT}"
           
-        # Usa o arquivo limpo (outputs_clean.json) para extrair o IP
+
           TARGET_IP=$(jq -r ".${JSON_KEY}.value" outputs_clean.json)
           
           if [ -z "$TARGET_IP" ] || [ "$TARGET_IP" == "null" ]; then
@@ -58,7 +57,7 @@ jobs:
             exit 1
           fi
           
-          echo "TARGET_IP=${TARGET_IP}" >> $GITHUB_OUTPUT
+          echo "TARGET_IP=${TARGET_IP}" >> $GITHUB_OUTPUT 
           echo "Configurando a VM '${VM_NAME_INPUT}' no IP: ${TARGET_IP}"
 
 
