@@ -47,7 +47,7 @@ jobs:
           VM_NAME_INPUT="${{ github.event.inputs.vm_choice }}"
           JSON_KEY="public_ip_${VM_NAME_INPUT}"
           
-          # Lê diretamente do outputs.json, sem necessidade de limpeza
+          # Lê diretamente do outputs.json, que agora está limpo
           TARGET_IP=$(jq -r ".${JSON_KEY}.value" outputs.json)
           
           if [ -z "$TARGET_IP" ] || [ "$TARGET_IP" == "null" ]; then

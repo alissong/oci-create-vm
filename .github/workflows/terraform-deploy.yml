@@ -48,8 +48,10 @@ jobs:
           TF_VAR_tenancy_ocid: ${{ secrets.OCI_TENANCY_OCID }}
           TF_VAR_ssh_public_key_path: "oci_key.pub"
 
-      - name: Save Outputs to JSON file
-        run: terraform output -json > outputs.json 2>/dev/null
+      - name: Save Clean Outputs to JSON file
+          run: |
+            sudo apt-get install -y jq
+            terraform output -json | jq . > outputs.json
 
       - name: Upload Outputs as Artifact
         uses: actions/upload-artifact@v4
