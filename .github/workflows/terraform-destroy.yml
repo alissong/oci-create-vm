@@ -1,0 +1,56 @@
+name: 'X - Terraform Destroy'
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'ATENÇÃO: Ação destrutiva. Digite "destroy" para confirmar.'
+        required: true
+
+jobs:
+  terraform_destroy:
+    name: 'Terraform Destroy'
+    runs-on: ubuntu-latest
+
+    # Apenas executa o job se a confirmação for a palavra "destroy"
+    if: github.event.inputs.confirmation == 'destroy'
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v3
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v2
+
+      - name: Configure OCI Provider Credentials
+        run: |
+          mkdir -p ~/.oci
+          echo "${{ secrets.OCI_PRIVATE_KEY }}" > ~/.oci/oci_api_key.pem
+          chmod 600 ~/.oci/oci_api_key.pem
+          echo '[DEFAULT]' > ~/.oci/config
+          echo 'user=${{ secrets.OCI_USER_OCID }}' >> ~/.oci/config
+          echo 'fingerprint=${{ secrets.OCI_FINGERPRINT }}' >> ~/.oci/config
+          echo 'tenancy=${{ secrets.OCI_TENANCY_OCID }}' >> ~/.oci/config
+          echo 'region=sa-saopaulo-1' >> ~/.oci/config
+          echo 'key_file=~/.oci/oci_api_key.pem' >> ~/.oci/config
+
+      - name: Create SSH Public Key file
+        run: echo "${{ secrets.SSH_PUBLIC_KEY }}" > oci_key.pub
+
+      - name: Terraform Init
+        run: terraform init -upgrade
+        env:
+          TF_VAR_compartment_ocid: ${{ secrets.OCI_COMPARTMENT_OCID }}
+          TF_VAR_tenancy_ocid: ${{ secrets.OCI_TENANCY_OCID }}
+          TF_VAR_ssh_public_key_path: "oci_key.pub"
+
+      - name: Terraform Destroy
+        run: terraform destroy -auto-approve
+        env:
+          TF_VAR_compartment_ocid: ${{ secrets.OCI_COMPARTMENT_OCID }}
+          TF_VAR_tenancy_ocid: ${{ secrets.OCI_TENANCY_OCID }}
+          TF_VAR_ssh_public_key_path: "oci_key.pub"
