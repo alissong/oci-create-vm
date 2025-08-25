@@ -1,0 +1,125 @@
+name: 'Deploy Infra and Setup FoundryVTT'
+
+on:
+  workflow_dispatch:
+    inputs:
+      vm_choice:
+        description: 'Qual VM configurar?'
+        required: true
+        type: choice
+        options:
+          - vm01
+          - vm02
+      foundry_url:
+        description: 'URL de download do Foundry VTT (Linux)'
+        required: true
+
+jobs:
+  # ETAPA 1: CRIA A INFRAESTRUTURA
+  terraform_apply:
+    name: '1 - Terraform Apply'
+    runs-on: ubuntu-latest
+    outputs:
+      # Disponibiliza as saídas para a próxima etapa
+      vm01_ip: ${{ steps.get_outputs.outputs.public_ip_vm01 }}
+      vm02_ip: ${{ steps.get_outputs.outputs.public_ip_vm02 }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v3
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v2
+
+      - name: Configure OCI Credentials
+        run: |
+          mkdir -p ~/.oci
+          echo "${{ secrets.OCI_PRIVATE_KEY }}" > ~/.oci/oci_api_key.pem
+          chmod 600 ~/.oci/oci_api_key.pem
+          echo '[DEFAULT]' > ~/.oci/config
+          echo 'user=${{ secrets.OCI_USER_OCID }}' >> ~/.oci/config
+          echo 'fingerprint=${{ secrets.OCI_FINGERPRINT }}' >> ~/.oci/config
+          echo 'tenancy=${{ secrets.OCI_TENANCY_OCID }}' >> ~/.oci/config
+          echo 'region=sa-saopaulo-1' >> ~/.oci/config
+          echo 'key_file=~/.oci/oci_api_key.pem' >> ~/.oci/config
+
+      - name: Create SSH Public Key file
+        run: echo "${{ secrets.SSH_PUBLIC_KEY }}" > oci_key.pub
+
+      - name: Terraform Init
+        run: terraform init -upgrade
+        env:
+          TF_VAR_compartment_ocid: ${{ secrets.OCI_COMPARTMENT_OCID }}
+          TF_VAR_tenancy_ocid: ${{ secrets.OCI_TENANCY_OCID }}
+          TF_VAR_ssh_public_key_path: "oci_key.pub"
+
+      - name: Terraform Apply
+        run: terraform apply -auto-approve
+        env:
+          TF_VAR_compartment_ocid: ${{ secrets.OCI_COMPARTMENT_OCID }}
+          TF_VAR_tenancy_ocid: ${{ secrets.OCI_TENANCY_OCID }}
+          TF_VAR_ssh_public_key_path: "oci_key.pub"
+
+      - name: Get Terraform Outputs
+        id: get_outputs
+        run: |
+          # Instala o jq para ler a saída
+          sudo apt-get install -y jq
+          # Lê todas as saídas e as torna disponíveis para o job
+          terraform output -json | jq -r 'to_entries | .[] | "\(.key)=\(.value.value)"' >> $GITHUB_OUTPUT
+
+  # ETAPA 2: CONFIGURA A VM ESCOLHIDA
+  setup_vm:
+    name: '2 - Setup FoundryVTT'
+    needs: terraform_apply # Garante que só rode após a Etapa 1
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Set Target IP
+        id: set-ip
+        run: |
+          # Pega a escolha do usuário (vm01 ou vm02)
+          VM_CHOICE="${{ github.event.inputs.vm_choice }}"
+          
+          # Pega o IP correspondente da saída da Etapa 1
+          if [[ "$VM_CHOICE" == "vm01" ]]; then
+            TARGET_IP="${{ needs.terraform_apply.outputs.vm01_ip }}"
+          else
+            TARGET_IP="${{ needs.terraform_apply.outputs.vm02_ip }}"
+          fi
+          
+          echo "TARGET_IP=${TARGET_IP}" >> $GITHUB_OUTPUT
+          echo "Configurando a VM '${VM_CHOICE}' no IP: ${TARGET_IP}"
+
+      - name: Install SSH Key
+        uses: shimataro/ssh-key-action@v2
+        with:
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          name: id_rsa
+          known_hosts: 'just-a-placeholder-so-we-can-disable-strict-host-key-checking'
+
+      - name: Wait for SSH to be available
+        run: |
+          for i in {1..30}; do
+            if ssh -o StrictHostKeyChecking=no -o ConnectTimeout=5 ubuntu@${{ steps.set-ip.outputs.TARGET_IP }} 'echo "SSH is ready"'; then
+              echo "VM ${{ steps.set-ip.outputs.TARGET_IP }} is ready."
+              exit 0
+            fi
+            echo "Waiting for SSH on ${{ steps.set-ip.outputs.TARGET_IP }}..."
+            sleep 10
+          done
+          echo "Timed out waiting for SSH."
+          exit 1
+
+      - name: Run Setup Script on Target VM
+        run: |
+          SSH_CMD="ssh -o StrictHostKeyChecking=no ubuntu@${{ steps.set-ip.outputs.TARGET_IP }}"
+          $SSH_CMD "curl -H 'Cache-Control: no-cache' -o jarbas https://raw.githubusercontent.com/brunocalado/mestre-digital/master/Scripts/oraclecloud/jarbas.sh?$(date +%s) && chmod +x jarbas"
+          $SSH_CMD "curl -L -o foundry.zip '${{ github.event.inputs.foundry_url }}'"
+          $SSH_CMD "./jarbas admin instalarzip"
+          $SSH_CMD "curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -"
+          $SSH_CMD "sudo apt-get install -y nodejs && sudo npm install pm2 -g"
+          $SSH_CMD "pm2 startup | tail -n 1 | sudo bash"
+          $SSH_CMD "pm2 save"
+          $SSH_CMD "./jarbas ligar"
+          echo "Setup completed!"
