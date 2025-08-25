@@ -1,4 +1,4 @@
-name: 'Deploy Infra and Setup FoundryVTT'
+name: 'Deploy and Setup FoundryVTT'
 
 on:
   workflow_dispatch:
@@ -15,14 +15,14 @@ on:
         required: true
 
 jobs:
-  # ETAPA 1: CRIA A INFRAESTRUTURA
+  # ETAPA 1: CRIA A INFRAESTRUTURA E EXTRAI OS IPs
   terraform_apply:
     name: '1 - Terraform Apply'
     runs-on: ubuntu-latest
     outputs:
-      # Disponibiliza as saídas para a próxima etapa
-      vm01_ip: ${{ steps.get_outputs.outputs.public_ip_vm01 }}
-      vm02_ip: ${{ steps.get_outputs.outputs.public_ip_vm02 }}
+      # Disponibiliza os IPs como texto puro para a próxima etapa
+      vm01_ip: ${{ steps.get_outputs.outputs.vm01_ip }}
+      vm02_ip: ${{ steps.get_outputs.outputs.vm02_ip }}
 
     steps:
       - name: Checkout
@@ -46,27 +46,22 @@ jobs:
       - name: Create SSH Public Key file
         run: echo "${{ secrets.SSH_PUBLIC_KEY }}" > oci_key.pub
 
-      - name: Terraform Init
-        run: terraform init -upgrade
+      - name: Terraform Init and Apply
+        id: apply
+        run: |
+          terraform init -upgrade
+          terraform apply -auto-approve
         env:
           TF_VAR_compartment_ocid: ${{ secrets.OCI_COMPARTMENT_OCID }}
           TF_VAR_tenancy_ocid: ${{ secrets.OCI_TENANCY_OCID }}
           TF_VAR_ssh_public_key_path: "oci_key.pub"
 
-      - name: Terraform Apply
-        run: terraform apply -auto-approve
-        env:
-          TF_VAR_compartment_ocid: ${{ secrets.OCI_COMPARTMENT_OCID }}
-          TF_VAR_tenancy_ocid: ${{ secrets.OCI_TENANCY_OCID }}
-          TF_VAR_ssh_public_key_path: "oci_key.pub"
-
-      - name: Get Terraform Outputs
+      - name: Get Terraform Outputs as Raw Text
         id: get_outputs
         run: |
-          # Instala o jq para ler a saída
-          sudo apt-get install -y jq
-          # Lê todas as saídas e as torna disponíveis para o job
-          terraform output -json | jq -r 'to_entries | .[] | "\(.key)=\(.value.value)"' >> $GITHUB_OUTPUT
+          # Pega o IP puro de cada VM e o define como uma saída
+          echo "vm01_ip=$(terraform output -raw public_ip_vm01)" >> $GITHUB_OUTPUT
+          echo "vm02_ip=$(terraform output -raw public_ip_vm02)" >> $GITHUB_OUTPUT
 
   # ETAPA 2: CONFIGURA A VM ESCOLHIDA
   setup_vm:
@@ -78,10 +73,8 @@ jobs:
       - name: Set Target IP
         id: set-ip
         run: |
-          # Pega a escolha do usuário (vm01 ou vm02)
           VM_CHOICE="${{ github.event.inputs.vm_choice }}"
           
-          # Pega o IP correspondente da saída da Etapa 1
           if [[ "$VM_CHOICE" == "vm01" ]]; then
             TARGET_IP="${{ needs.terraform_apply.outputs.vm01_ip }}"
           else
